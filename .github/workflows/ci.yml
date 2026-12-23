@@ -85,7 +85,7 @@ jobs:
       - name: Verify Surface-2 neutrality and zero artifact leaks
         run: |
           if grep -rnE "jpili\.github\.io|statutorytelemetry|erp-strangler-demo|pmsc|c9x4|copilot_brain|teleprompter" \
-            --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=.next --exclude-dir=out .; then
+            --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=.github --exclude-dir=.next --exclude-dir=out .; then
             echo "ERROR: Restricted string detected in repository"
             exit 1
           fi
