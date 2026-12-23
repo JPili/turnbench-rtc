@@ -1,0 +1,58 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "turnbench-rtc",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-05-03",
+  "workers_dev": true,
+  "assets": {
+    "directory": "../web/out",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*",
+      "/healthz"
+    ]
+  },
+  "ratelimits": [
+    {
+      "name": "RL_IP",
+      "namespace_id": "2001",
+      "simple": {
+        "limit": 3,
+        "period": 60
+      }
+    },
+    {
+      "name": "RL_READ_IP",
+      "namespace_id": "2002",
+      "simple": {
+        "limit": 60,
+        "period": 60
+      }
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "FALLBACK_KV",
+      "id": "34b79c25b7f74b3a89c841ebf3e5ef6f"
+    }
+  ],
+  "vars": {
+    "DAILY_SESSION_QUOTA": "25",
+    "IP_HOURLY_SESSION_QUOTA": "3",
+    "SESSION_TTL_SECONDS": "45"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "GLOBAL_GATE",
+        "class_name": "GlobalGateDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["GlobalGateDO"]
+    }
+  ]
+}

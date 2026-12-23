@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  edge-worker:
+    name: Edge Worker Typecheck and Miniflare Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: edge/package-lock.json
+
+      - name: Install edge dependencies
+        working-directory: edge
+        run: npm ci || npm install
+
+      - name: Typecheck edge worker
+        working-directory: edge
+        run: npm run typecheck
+
+      - name: Run Miniflare DO and JWT tests
+        working-directory: edge
+        run: npm test
+
+  web-e2e:
+    name: Next.js Static Export, Unit Tests, and Playwright E2E
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci || npm install
+
+      - name: Typecheck web app
+        working-directory: web
+        run: npm run typecheck
+
+      - name: Run unit tests
+        working-directory: web
+        run: npm test
+
+      - name: Build Next.js static export
+        working-directory: web
+        run: npm run build
+
+      - name: Install Playwright Chromium
+        working-directory: web
+        run: npx playwright install chromium --with-deps
+
+      - name: Run Playwright E2E tests
+        working-directory: web
+        run: npm run test:e2e
+
+  hygiene-and-security:
+    name: Secret Scan and Air-Gap Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run gitleaks secret scan
+        uses: gitleaks/gitleaks-action@v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify Surface-2 neutrality and zero artifact leaks
+        run: |
+          if grep -rnE "jpili\.github\.io|statutorytelemetry|erp-strangler-demo|pmsc|c9x4|copilot_brain|teleprompter" \
+            --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=.next --exclude-dir=out .; then
+            echo "ERROR: Restricted string detected in repository"
+            exit 1
+          fi

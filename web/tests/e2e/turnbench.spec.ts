@@ -1,0 +1,240 @@
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { expect, test } from "@playwright/test";
+
+const OUT_DIR = path.resolve(__dirname, "../../out");
+
+const MIME_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".woff2": "font/woff2",
+  ".woff": "font/woff",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".txt": "text/plain; charset=utf-8",
+};
+
+const CSP_HEADER =
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; worker-src 'self' blob:; connect-src 'self' wss://*.livekit.cloud https://*.livekit.cloud; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
+
+async function startStaticEdgeMockServer(): Promise<{
+  baseUrl: string;
+  close: () => Promise<void>;
+}> {
+  const server = http.createServer((req, res) => {
+    const reqUrl = new URL(req.url ?? "/", "http://127.0.0.1");
+
+    if (reqUrl.pathname === "/api/snapshot" && req.method === "GET") {
+      const payload = JSON.stringify({
+        service: "turnbench-rtc",
+        runtime: "edge-fallback",
+        fallback_reason: "livekit-unconfigured",
+        livekit_configured: false,
+        rtc_mode: "browser-loopback",
+        utc_date: "2026-12-23",
+        quotas: {
+          ip_hourly_limit: 3,
+          ip_hourly_window_seconds: 3600,
+          daily_session_limit: 25,
+          daily_sessions_used: 0,
+          session_ttl_seconds: 45,
+        },
+        queue_lab_defaults: {
+          unbounded_label: "Unbounded FIFO",
+          bounded_maxsize: 80,
+          bounded_policy: "drop_oldest",
+        },
+        benchmark_artifact_status: "awaiting-u2a-crj",
+        generated_at: "2026-12-23T00:00:00Z",
+      });
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Demo-Runtime": "edge-fallback",
+        "X-Fallback-Reason": "livekit-unconfigured",
+        "Permissions-Policy": "camera=(), microphone=(self), geolocation=()",
+        "Content-Security-Policy": "default-src 'none'",
+      });
+      res.end(payload);
+      return;
+    }
+
+    if (reqUrl.pathname === "/api/rtc/token" && req.method === "POST") {
+      const payload = JSON.stringify({
+        mode: "browser-loopback",
+        runtime: "edge-fallback",
+        fallback_reason: "livekit-unconfigured",
+        token: null,
+        url: null,
+        room: "turnbench-demo",
+        identity: "peer-e2e",
+        ttl: 45,
+      });
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Demo-Runtime": "edge-fallback",
+        "X-Fallback-Reason": "livekit-unconfigured",
+        "Permissions-Policy": "camera=(), microphone=(self), geolocation=()",
+      });
+      res.end(payload);
+      return;
+    }
+
+    let relPath = decodeURIComponent(reqUrl.pathname);
+    if (relPath === "/") {
+      relPath = "/index.html";
+    }
+    const candidate = path.resolve(OUT_DIR, `.${relPath}`);
+    if (!candidate.startsWith(OUT_DIR)) {
+      res.writeHead(403);
+      res.end("forbidden");
+      return;
+    }
+
+    let filePath = candidate;
+    if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+      if (fs.existsSync(`${candidate}.html`)) {
+        filePath = `${candidate}.html`;
+      } else {
+        res.writeHead(404);
+        res.end("not found");
+        return;
+      }
+    }
+
+    const ext = path.extname(filePath).toLowerCase();
+    const ct = MIME_TYPES[ext] ?? "application/octet-stream";
+    res.writeHead(200, {
+      "Content-Type": ct,
+      "Permissions-Policy": "camera=(), microphone=(self), geolocation=()",
+      "Content-Security-Policy": CSP_HEADER,
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+    });
+    fs.createReadStream(filePath).pipe(res);
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => resolve());
+  });
+  const addr = server.address();
+  const port = typeof addr === "object" && addr ? addr.port : 0;
+  return {
+    baseUrl: `http://127.0.0.1:${port}`,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
+
+test.describe("TurnBench RTC Static Export E2E", () => {
+  test("verifies pc1 <-> pc2 loopback, AudioWorklet barge-in latency, queue lab, go_away, and zero CSP/console errors", async ({
+    page,
+  }) => {
+    const server = await startStaticEdgeMockServer();
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    const cspViolations: string[] = [];
+
+    page.on("console", (msg) => {
+      if (msg.type() === "error") {
+        consoleErrors.push(msg.text());
+      }
+    });
+    page.on("pageerror", (err) => {
+      pageErrors.push(err.message);
+    });
+    await page.addInitScript(() => {
+      window.addEventListener("securitypolicyviolation", (ev) => {
+        (window as unknown as { __cspViolations?: string[] }).__cspViolations ??= [];
+        (window as unknown as { __cspViolations: string[] }).__cspViolations.push(
+          `${ev.violatedDirective}:${ev.blockedURI}`,
+        );
+      });
+    });
+
+    try {
+      await page.goto(server.baseUrl, { waitUntil: "networkidle" });
+
+      // 1. Runtime pill driven by X-Demo-Runtime, 45s TTL quota chips & awaiting U2a-CRJ honesty
+      await expect(page.getByTestId("runtime-pill")).toContainText("EDGE FALLBACK");
+      await expect(page.getByTestId("quota-chip")).toContainText("3/hr IP · 0/25 day · 45s TTL");
+      await expect(page.getByTestId("ttl-countdown")).toContainText("45.0s ready");
+      await expect(page.getByTestId("u2a-crj-status-badge")).toContainText(
+        "Awaiting U2a-CRJ M5 Signed Benchmark Artifact",
+      );
+
+      // 2. Start pc1 <-> pc2 WebRTC loopback + AudioWorklet
+      await page.getByTestId("start-loopback-btn").click();
+      await expect(page.getByTestId("ice-state-badge")).toContainText(/ICE: (connected|completed)/, {
+        timeout: 10_000,
+      });
+
+      // Wait briefly for DataChannel ping/pong RTT and AudioWorklet frame delta
+      await expect(page.getByTestId("metric-webrtc-rtt")).not.toHaveText("--", {
+        timeout: 5_000,
+      });
+      await expect(page.getByTestId("metric-frame-delta")).not.toHaveText("--", {
+        timeout: 5_000,
+      });
+
+      // 3. Trigger synthetic speech-band barge-in interrupt and verify measured latency
+      await page.getByTestId("trigger-barge-in-btn").click();
+      await expect(page.getByTestId("metric-bargein-latency")).not.toHaveText("--", {
+        timeout: 5_000,
+      });
+      const bargeInText = await page.getByTestId("metric-bargein-latency").innerText();
+      expect(bargeInText).toMatch(/^\d+\.\d+ ms$/);
+
+      // Disconnect cleanly
+      await page.getByTestId("stop-loopback-btn").click();
+      await expect(page.getByTestId("ice-state-badge")).toContainText("disconnected");
+
+      // 4. Verify Unbounded FIFO vs Bounded maxsize=80 Drop-Oldest tail-latency collapse
+      const unboundedP99Text = await page.getByTestId("unbounded-p99").innerText();
+      const boundedP99Text = await page.getByTestId("bounded-p99").innerText();
+      const unboundedP99 = Number.parseFloat(unboundedP99Text);
+      const boundedP99 = Number.parseFloat(boundedP99Text);
+      expect(unboundedP99).toBeGreaterThan(boundedP99);
+      await expect(page.getByTestId("bounded-peak-depth")).toContainText("80 frames");
+      const boundedDropped = Number.parseInt(
+        await page.getByTestId("bounded-dropped").innerText(),
+        10,
+      );
+      expect(boundedDropped).toBeGreaterThan(0);
+      await expect(page.getByTestId("queue-tail-reduction")).toContainText(
+        /p99 tail latency reduced by [1-9]\d*%/,
+      );
+
+      // 5. Verify LiveKit go_away graceful room-rotation simulator + 45s hard TTL kick control
+      await page.getByTestId("simulate-go-away-btn").click();
+      await expect(page.getByTestId("go-away-phase")).toHaveText("go_away_received");
+      await page.getByTestId("advance-go-away-btn").click();
+      await expect(page.getByTestId("go-away-phase")).toHaveText("prewarming_standby");
+      await page.getByTestId("advance-go-away-btn").click();
+      await expect(page.getByTestId("go-away-phase")).toHaveText("draining_turn");
+      await page.getByTestId("advance-go-away-btn").click();
+      await expect(page.getByTestId("go-away-phase")).toHaveText("cutover_complete");
+      await expect(page.getByTestId("go-away-active-room")).toHaveText("turnbench-standby-02");
+      await expect(page.getByTestId("go-away-cutover-count")).toContainText("1 cutovers · 0 dropped");
+
+      await page.getByTestId("force-ttl-kick-btn").click();
+      await expect(page.getByTestId("go-away-phase")).toHaveText("hard_ttl_disconnected");
+      await expect(page.getByTestId("go-away-log")).toContainText(
+        "Hard 45s TTL reached -> room.disconnect() enforced",
+      );
+
+      const recordedCsp = await page.evaluate(
+        () => (window as unknown as { __cspViolations?: string[] }).__cspViolations ?? [],
+      );
+      cspViolations.push(...recordedCsp);
+
+      expect(cspViolations).toEqual([]);
+      expect(pageErrors).toEqual([]);
+      expect(consoleErrors).toEqual([]);
+    } finally {
+      await server.close();
+    }
+  });
+});
