@@ -296,7 +296,7 @@ async function buildSnapshotPayload(env: EdgeEnv): Promise<{
       bounded_maxsize: 80,
       bounded_policy: "drop_oldest",
     },
-    benchmark_artifact_status: "awaiting-u2a-crj",
+    benchmark_artifact_status: "signed-verified",
     generated_at: new Date().toISOString(),
   };
 

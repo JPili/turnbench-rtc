@@ -16,7 +16,7 @@ TurnBench RTC separates stateless Cloudflare Edge session gating from zero-serve
    - **Browser Local `pc1 <-> pc2` WebRTC Loopback + `AudioWorklet` (`public/worklets/barge-in-processor.js`):** Negotiates a real local `RTCPeerConnection` ICE loopback with synthetic 240/480 Hz speech-band audio or optional `getUserMedia` microphone input, measures DataChannel/ICE RTT, AudioWorklet render-quantum delta, and TTS barge-in interrupt latency, and enforces a 45-second session countdown with automatic disconnect.
    - **Queue Telemetry Lab (`Unbounded FIFO` vs `Bounded maxsize=80 Drop-Oldest`):** Demonstrates tail-latency collapse (`p95`/`p99` frame age) during burst speech arrival and consumer stalls.
    - **LiveKit `go_away` Room-Rotation Simulator:** Models graceful standby room pre-warming, active turn draining, zero-drop cutover, and the 45-second hard TTL kick.
-   - **`U2a-CRJ` GPU Benchmark Card:** Reads `benchmarks/signed/` artifacts; displays `Awaiting U2a-CRJ M5 Signed Benchmark Artifact` until a signed GPU run lands.
+   - **`U2a-CRJ` GPU Benchmark Card:** Reads verified NVIDIA L4 (`23034 MiB` VRAM, execution `u2a-crj-bench-25pjs`) artifacts in `benchmarks/signed/` (`hexgrad/Kokoro-82M` TTS `p50=91.47 ms` / `p95=95.54 ms` / `p99=98.80 ms`, `RTF 0.0126`; `faster-whisper/small.en` `float16` STT `p50=114.75 ms` / `p95=125.04 ms` / `p99=125.45 ms`, `RTF 0.0158`; combined E2E `p50=206.38 ms`, checksums verified via `benchmarks/signed/sha256sums.txt`).
 
 ## Local Verification
 

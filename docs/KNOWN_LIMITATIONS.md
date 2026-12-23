@@ -14,7 +14,7 @@ This document records explicit operational bounds, intentional non-goals, and ve
 
 ## 3. GPU STT/TTS Benchmark Provenance (`U2a-CRJ`)
 
-- **No Fabricated GPU Numbers:** `faster-whisper` and `Kokoro-82M` inference latency distributions (`p50`, `p95`, `p99`) require an executed, SHA-256-signed Cloud Run Job (`U2a-CRJ`, `4 vCPU / 32 GiB / 1x L4`) artifact under `benchmarks/signed/`. Until that artifact is committed, the UI explicitly displays `Awaiting U2a-CRJ M5 Signed Benchmark Artifact`.
+- **Signed L4 Artifact Scope (`u2a-crj-bench-25pjs`):** `benchmarks/signed/u2a_crj_l4_benchmark.json` and `benchmarks/signed/u2a_crj_execution_meta.json` (verified by `benchmarks/signed/sha256sums.txt`, operator email redacted to `redacted-operator`) record an executed Cloud Run Job (`8 vCPU / 32 GiB / 1x NVIDIA L4 23034 MiB`) run on `2026-12-23T21:29:20Z`. Over `n=25` measured iterations after `3` warmup runs on a `7.275s` `24 kHz` reference audio sample, `hexgrad/Kokoro-82M` achieved `p50=91.47 ms` (`p95=95.54 ms`, `p99=98.80 ms`, `RTF 0.0126`), `faster-whisper/small.en` (`float16`) achieved `p50=114.75 ms` (`p95=125.04 ms`, `p99=125.45 ms`, `RTF 0.0158`), and combined TTS+STT E2E achieved `p50=206.38 ms`. These numbers measure single-GPU inference latency only and exclude wide-area WebRTC network transit or multi-tenant concurrency.
 
 ## 4. `go_away` Simulator vs. Live Server Signal
 

@@ -6,7 +6,7 @@ import { LoopbackLab } from "@/components/LoopbackLab";
 import { QueueTelemetryLab } from "@/components/QueueTelemetryLab";
 import { TopBar } from "@/components/TopBar";
 import { VoiceBenchmarkCard } from "@/components/VoiceBenchmarkCard";
-import { AWAITING_U2A_CRJ_ARTIFACT, loadSignedVoiceBenchmark } from "@/lib/benchmarks";
+import { SIGNED_U2A_CRJ_ARTIFACT, loadSignedVoiceBenchmark } from "@/lib/benchmarks";
 import type {
   DemoRuntimeMode,
   RtcMode,
@@ -50,7 +50,7 @@ export default function TurnBenchPage() {
   const [remainingSeconds, setRemainingSeconds] = useState<number>(HARD_TTL_SECONDS);
   const [telemetry, setTelemetry] = useState<LoopbackTelemetry>(INITIAL_TELEMETRY);
   const [benchmarkArtifact, setBenchmarkArtifact] = useState<SignedVoiceBenchArtifact>(
-    AWAITING_U2A_CRJ_ARTIFACT,
+    SIGNED_U2A_CRJ_ARTIFACT,
   );
 
   const engineRef = useRef<RtcLoopbackEngine | null>(null);

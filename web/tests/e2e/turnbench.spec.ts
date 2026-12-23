@@ -47,7 +47,7 @@ async function startStaticEdgeMockServer(): Promise<{
           bounded_maxsize: 80,
           bounded_policy: "drop_oldest",
         },
-        benchmark_artifact_status: "awaiting-u2a-crj",
+        benchmark_artifact_status: "signed-verified",
         generated_at: "2026-12-23T00:00:00Z",
       });
       res.writeHead(200, {
@@ -157,13 +157,18 @@ test.describe("TurnBench RTC Static Export E2E", () => {
     try {
       await page.goto(server.baseUrl, { waitUntil: "networkidle" });
 
-      // 1. Runtime pill driven by X-Demo-Runtime, 45s TTL quota chips & awaiting U2a-CRJ honesty
+      // 1. Runtime pill driven by X-Demo-Runtime, 45s TTL quota chips & signed U2a-CRJ artifact
       await expect(page.getByTestId("runtime-pill")).toContainText("EDGE FALLBACK");
       await expect(page.getByTestId("quota-chip")).toContainText("3/hr IP · 0/25 day · 45s TTL");
       await expect(page.getByTestId("ttl-countdown")).toContainText("45.0s ready");
       await expect(page.getByTestId("u2a-crj-status-badge")).toContainText(
-        "Awaiting U2a-CRJ M5 Signed Benchmark Artifact",
+        "Signed Verified · u2a-crj-bench-25pjs",
       );
+      await expect(page.getByTestId("u2a-crj-benchmark-card")).toContainText("NVIDIA L4 (23034 MiB");
+      await expect(page.getByTestId("u2a-crj-stt-metrics")).toContainText("114.75 ms");
+      await expect(page.getByTestId("u2a-crj-tts-metrics")).toContainText("91.47 ms");
+      await expect(page.getByTestId("u2a-crj-e2e-p50")).toContainText("206.38 ms");
+      await expect(page.getByTestId("u2a-crj-sha256")).toContainText("sha256:8168fc36c7b19d9c");
 
       // 2. Start pc1 <-> pc2 WebRTC loopback + AudioWorklet
       await page.getByTestId("start-loopback-btn").click();

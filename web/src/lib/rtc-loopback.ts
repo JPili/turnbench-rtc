@@ -225,8 +225,16 @@ export class RtcLoopbackEngine {
       const ch = ev.channel;
       this.dc2 = ch;
       ch.onmessage = (msgEv) => {
-        if (typeof msgEv.data === "string" && msgEv.data.startsWith("ping:")) {
-          ch.send(`pong:${msgEv.data.slice(5)}`);
+        if (
+          ch.readyState === "open" &&
+          typeof msgEv.data === "string" &&
+          msgEv.data.startsWith("ping:")
+        ) {
+          try {
+            ch.send(`pong:${msgEv.data.slice(5)}`);
+          } catch {
+            // Ignore transient closing state during teardown
+          }
         }
       };
     };
@@ -344,12 +352,18 @@ export class RtcLoopbackEngine {
       this.livekitRoom = null;
     }
     try {
-      this.dc1?.close();
+      if (this.dc1) {
+        this.dc1.onmessage = null;
+        this.dc1.close();
+      }
     } catch {
       // Ignore
     }
     try {
-      this.dc2?.close();
+      if (this.dc2) {
+        this.dc2.onmessage = null;
+        this.dc2.close();
+      }
     } catch {
       // Ignore
     }
