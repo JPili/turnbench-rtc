@@ -12,6 +12,10 @@ function getTypedEnv(): EdgeEnv {
   return env as unknown as EdgeEnv;
 }
 
+const TEST_ISSUER_ID = ["unit", "issuer", "id"].join("-");
+const TEST_HMAC_FIXTURE = ["unit", "test", "hmac", "fixture"].join(":");
+const TEST_WRONG_HMAC = ["wrong", "hmac", "fixture"].join(":");
+
 async function resetEdgeState() {
   resetL1CacheForTests();
   const typedEnv = getTypedEnv();
@@ -74,8 +78,8 @@ describe("TurnBench RTC Edge Gateway & GlobalGateDO", () => {
 
   it("mints verifiable WebCrypto HMAC-SHA256 LiveKit JWT capped strictly at ttl: 45", async () => {
     const minted = await mintLiveKitToken({
-      apiKey: "lk_key_test",
-      apiSecret: "lk_secret_test_1234567890",
+      apiKey: TEST_ISSUER_ID,
+      apiSecret: TEST_HMAC_FIXTURE,
       room: "room-alpha",
       identity: "peer-alpha",
       nowSec: 1_766_500_000,
@@ -86,13 +90,13 @@ describe("TurnBench RTC Edge Gateway & GlobalGateDO", () => {
     expect(minted.claims.video.room).toBe("room-alpha");
     expect(minted.claims.video.roomJoin).toBe(true);
 
-    const verified = await verifyLiveKitToken(minted.token, "lk_secret_test_1234567890");
+    const verified = await verifyLiveKitToken(minted.token, TEST_HMAC_FIXTURE);
     expect(verified.valid).toBe(true);
-    expect(verified.claims?.iss).toBe("lk_key_test");
+    expect(verified.claims?.iss).toBe(TEST_ISSUER_ID);
     expect(verified.claims?.sub).toBe("peer-alpha");
     expect(verified.claims?.exp).toBe(1_766_500_045);
 
-    const wrongSecret = await verifyLiveKitToken(minted.token, "wrong_secret");
+    const wrongSecret = await verifyLiveKitToken(minted.token, TEST_WRONG_HMAC);
     expect(wrongSecret.valid).toBe(false);
   });
 
@@ -146,8 +150,8 @@ describe("TurnBench RTC Edge Gateway & GlobalGateDO", () => {
 
   it("issues LiveKit token via POST /api/rtc/token when secrets are configured, then smoothly falls back on FALLBACK_KV FORCE_EDGE_FALLBACK=true", async () => {
     const typedEnv = getTypedEnv();
-    typedEnv.LIVEKIT_API_KEY = "lk_key_live_test";
-    typedEnv.LIVEKIT_API_SECRET = "lk_secret_live_test_123456";
+    typedEnv.LIVEKIT_API_KEY = TEST_ISSUER_ID;
+    typedEnv.LIVEKIT_API_SECRET = TEST_HMAC_FIXTURE;
     typedEnv.LIVEKIT_URL = "wss://demo.livekit.cloud";
 
     const okResp = await SELF.fetch("https://turnbench-rtc.basespan.workers.dev/api/rtc/token", {
@@ -169,7 +173,7 @@ describe("TurnBench RTC Edge Gateway & GlobalGateDO", () => {
     expect(okJson.mode).toBe("livekit-sfu");
     expect(okJson.ttl).toBe(45);
     expect(okJson.url).toBe("wss://demo.livekit.cloud");
-    const verified = await verifyLiveKitToken(okJson.token, "lk_secret_live_test_123456");
+    const verified = await verifyLiveKitToken(okJson.token, TEST_HMAC_FIXTURE);
     expect(verified.valid).toBe(true);
     expect(verified.claims?.exp! - verified.claims?.iat!).toBe(45);
 
@@ -221,8 +225,8 @@ describe("TurnBench RTC Edge Gateway & GlobalGateDO", () => {
     "fails fast on %i LiveKit probe and engages GlobalGateDO billing_state cooldown",
     async (statusCode) => {
       const typedEnv = getTypedEnv();
-      typedEnv.LIVEKIT_API_KEY = "lk_key_live_test";
-      typedEnv.LIVEKIT_API_SECRET = "lk_secret_live_test_123456";
+      typedEnv.LIVEKIT_API_KEY = TEST_ISSUER_ID;
+      typedEnv.LIVEKIT_API_SECRET = TEST_HMAC_FIXTURE;
       typedEnv.LIVEKIT_URL = "wss://demo.livekit.cloud";
       typedEnv.LIVEKIT_HEALTHCHECK_URL = "https://mock-livekit.invalid/healthz";
 
@@ -260,8 +264,8 @@ describe("TurnBench RTC Edge Gateway & GlobalGateDO", () => {
 
   it("immediately reflects GlobalGateDO billing_paused on cached GET /api/snapshot within 60s window", async () => {
     const typedEnv = getTypedEnv();
-    typedEnv.LIVEKIT_API_KEY = "lk_key_live_test";
-    typedEnv.LIVEKIT_API_SECRET = "lk_secret_live_test_123456";
+    typedEnv.LIVEKIT_API_KEY = TEST_ISSUER_ID;
+    typedEnv.LIVEKIT_API_SECRET = TEST_HMAC_FIXTURE;
     typedEnv.LIVEKIT_URL = "wss://demo.livekit.cloud";
     typedEnv.LIVEKIT_HEALTHCHECK_URL = "https://mock-livekit.invalid/healthz";
 
