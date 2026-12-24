@@ -1,6 +1,20 @@
 # TurnBench RTC
 
-Real-time WebRTC voice transport, `AudioWorklet` barge-in latency probe, bounded audio-frame queue lab, and LiveKit SFU token-gate workbench (`Apache-2.0`).
+[![CI](https://github.com/JPili/turnbench-rtc/actions/workflows/ci.yml/badge.svg)](https://github.com/JPili/turnbench-rtc/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+
+Real-time WebRTC voice transport, `AudioWorklet` barge-in latency probe, bounded audio-frame queue lab, and LiveKit SFU token-gate workbench.
+
+**Live Sandbox (zero-login):** https://turnbench-rtc.basespan.workers.dev (Cloudflare Workers static edge + `GlobalGateDO` SQLite session quota gate + LiveKit Cloud Build Free SFU `45s` TTL tokens with automatic `HTTP 200` browser `pc1 <-> pc2` ICE loopback fallback).
+
+## Distributed Verification Suite
+
+| Repository | Scope | Live Sandbox |
+| :--- | :--- | :--- |
+| [`JPili/actguard`](https://github.com/JPili/actguard) | **Action Control Plane (Go PID 1 + Postgres 16 + MCP + `wazero` WASI + Temporal Replay + Edge Gate)** - lease fencing, four-eyes SQL RBAC, raw-body Stripe HMAC, TLA+ & Go fuzz verification, Firecracker KVM benchmarks, `suite-core` split container, and `0 */12 * * *` Kafka heartbeat cron | [actguard-console.basespan.workers.dev](https://actguard-console.basespan.workers.dev) |
+| [`JPili/veriledger`](https://github.com/JPili/veriledger) | **Double-Entry Financial Ledger (Rust + Tonic gRPC + WASM + Kani + ISO 20022/USDC)** - balanced journal entries, inclusion proofs, `127 KB` gzipped WASM verifier, ClickHouse sink CI, Base-Sepolia `U5` USDC stream, and Neon-to-Kafka tail re-hydrator | [veriledger-edge.basespan.workers.dev](https://veriledger-edge.basespan.workers.dev) |
+| [`JPili/actguard-infra-chaos`](https://github.com/JPili/actguard-infra-chaos) | **Chaos Engine, `chDB` / ClickHouse Analytics, RLVR Oracle & OpenTofu (`U4`)** - embedded `chDB` `Q1..Q4`, signed ClickHouse local OTel Parquet benchmark, Hypothesis RLVR binary grader, NVIDIA L4 evals, 3-node multi-silicon IaC, and Kubernetes pod-kill CI | [actguard-infra-chaos-edge.basespan.workers.dev](https://actguard-infra-chaos-edge.basespan.workers.dev) |
+| **[`JPili/turnbench-rtc`](https://github.com/JPili/turnbench-rtc)** | **Real-Time WebRTC & Voice-AI Telemetry (Next.js 15 + LiveKit SFU + `AudioWorklet` + NVIDIA L4)** - `45s` TTL JWT token gate, local `pc1 <-> pc2` ICE loopback, `Bounded maxsize=80 Drop-Oldest` queue lab, `go_away` rotation, and signed L4 TTS/STT benchmarks | [turnbench-rtc.basespan.workers.dev](https://turnbench-rtc.basespan.workers.dev) |
 
 ## Architecture
 
