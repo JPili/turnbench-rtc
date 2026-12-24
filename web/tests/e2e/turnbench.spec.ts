@@ -171,7 +171,68 @@ test.describe("TurnBench RTC Static Export E2E", () => {
         "href",
         "https://actguard-infra-chaos-edge.basespan.workers.dev",
       );
+      await expect(suiteNav.getByRole("link", { name: "TurnBench RTC" })).toHaveAttribute(
+        "href",
+        "https://turnbench-rtc.basespan.workers.dev",
+      );
       await expect(suiteNav.getByText("TurnBench RTC")).toHaveAttribute("aria-current", "page");
+
+      // Design system verification (Desktop 1440x900): Telemetry Reduction Sheet invariants
+      await expect(page.locator("h1")).toHaveCount(1);
+
+      const desktopDesignCheck = await page.evaluate(() => {
+        const obsidian = document.querySelector(".obsidian-bar");
+        const suiteNavEl = document.querySelector('[data-testid="suite-nav-strip"]');
+        const panels = Array.from(document.querySelectorAll(".sheet-panel"));
+        const logs = Array.from(document.querySelectorAll(".event-log"));
+        const badges = Array.from(document.querySelectorAll(".badge"));
+        const labels = Array.from(
+          document.querySelectorAll(".suite-nav-label, .telemetry-cell-label, .sheet-heading"),
+        );
+
+        const obsidianRect = obsidian?.getBoundingClientRect();
+        const suiteRect = suiteNavEl?.getBoundingClientRect();
+
+        return {
+          obsidianPosition: obsidian ? getComputedStyle(obsidian).position : null,
+          obsidianBg: obsidian ? getComputedStyle(obsidian).backgroundColor : null,
+          suiteNavBelowObsidian:
+            obsidianRect && suiteRect ? suiteRect.top >= obsidianRect.bottom - 1 : false,
+          suiteNavBg: suiteNavEl ? getComputedStyle(suiteNavEl).backgroundColor : null,
+          panelShadows: panels.map((el) => getComputedStyle(el).boxShadow),
+          panelRadii: panels.map((el) => getComputedStyle(el).borderRadius),
+          logBackgrounds: logs.map((el) => getComputedStyle(el).backgroundColor),
+          logColors: logs.map((el) => getComputedStyle(el).color),
+          badgeRadii: badges.map((el) => getComputedStyle(el).borderRadius),
+          labelTextTransforms: labels.map((el) => getComputedStyle(el).textTransform),
+        };
+      });
+
+      expect(desktopDesignCheck.obsidianPosition).toBe("sticky");
+      expect(desktopDesignCheck.obsidianBg).toBe("rgb(17, 22, 29)");
+      expect(desktopDesignCheck.suiteNavBelowObsidian).toBe(true);
+      expect(desktopDesignCheck.suiteNavBg).toBe("rgb(236, 239, 243)");
+      expect(desktopDesignCheck.panelShadows.length).toBeGreaterThanOrEqual(4);
+      for (const shadow of desktopDesignCheck.panelShadows) {
+        expect(shadow).toBe("none");
+      }
+      for (const radius of desktopDesignCheck.panelRadii) {
+        expect(radius).toBe("6px");
+      }
+      expect(desktopDesignCheck.logBackgrounds.length).toBe(2);
+      for (const bg of desktopDesignCheck.logBackgrounds) {
+        expect(bg).toBe("rgb(248, 250, 252)");
+      }
+      for (const color of desktopDesignCheck.logColors) {
+        expect(color).toBe("rgb(15, 23, 42)");
+      }
+      expect(desktopDesignCheck.badgeRadii.length).toBeGreaterThanOrEqual(4);
+      for (const radius of desktopDesignCheck.badgeRadii) {
+        expect(radius).toBe("4px");
+      }
+      for (const tt of desktopDesignCheck.labelTextTransforms) {
+        expect(tt).toBe("none");
+      }
 
       // 1. Runtime pill driven by X-Demo-Runtime, 45s TTL quota chips & signed U2a-CRJ artifact
       await expect(page.getByTestId("runtime-pill")).toContainText("EDGE FALLBACK");
@@ -231,6 +292,11 @@ test.describe("TurnBench RTC Static Export E2E", () => {
       // 5. Verify LiveKit go_away graceful room-rotation simulator + 45s hard TTL kick control
       await page.getByTestId("simulate-go-away-btn").click();
       await expect(page.getByTestId("go-away-phase")).toHaveText("go_away_received");
+      await expect(page.getByTestId("go-away-phase")).toHaveClass(/badge--quarantine/);
+      const quarantineShadow = await page
+        .getByTestId("go-away-phase")
+        .evaluate((el) => getComputedStyle(el).boxShadow);
+      expect(quarantineShadow).toContain("rgb(180, 83, 9)");
       await page.getByTestId("advance-go-away-btn").click();
       await expect(page.getByTestId("go-away-phase")).toHaveText("prewarming_standby");
       await page.getByTestId("advance-go-away-btn").click();
@@ -288,7 +354,40 @@ test.describe("TurnBench RTC Static Export E2E", () => {
 
       await expect(page.getByTestId("runtime-pill")).toContainText("EDGE FALLBACK");
       await expect(page.getByTestId("u2a-crj-benchmark-card")).toBeVisible();
-      await expect(page.getByTestId("suite-nav-strip")).toBeVisible();
+      const suiteNav = page.getByTestId("suite-nav-strip");
+      await expect(suiteNav).toBeVisible();
+      await expect(suiteNav.getByRole("link", { name: "ActGuard Console" })).toBeVisible();
+      await expect(suiteNav.getByRole("link", { name: "VeriLedger Explorer" })).toBeVisible();
+      await expect(suiteNav.getByRole("link", { name: "Chaos & Trace Bench" })).toBeVisible();
+      await expect(suiteNav.getByRole("link", { name: "TurnBench RTC" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+
+      // Mobile design-system invariants: static obsidian bar & >= 40px control touch targets
+      const mobileDesignCheck = await page.evaluate(() => {
+        const obsidian = document.querySelector(".obsidian-bar");
+        const controls = Array.from(
+          document.querySelectorAll(
+            ".btn, .obsidian-select, .suite-nav-link, .field-range, .snapshot-chip",
+          ),
+        );
+        const minControlHeights = controls.map((el) => ({
+          tag: el.tagName.toLowerCase(),
+          cls: el.className,
+          height: el.getBoundingClientRect().height,
+        }));
+        return {
+          obsidianPosition: obsidian ? getComputedStyle(obsidian).position : null,
+          minControlHeights,
+        };
+      });
+
+      expect(mobileDesignCheck.obsidianPosition).toBe("static");
+      expect(mobileDesignCheck.minControlHeights.length).toBeGreaterThan(0);
+      for (const ctrl of mobileDesignCheck.minControlHeights) {
+        expect(ctrl.height, `${ctrl.tag}.${ctrl.cls} height`).toBeGreaterThanOrEqual(40);
+      }
 
       const mobileOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,

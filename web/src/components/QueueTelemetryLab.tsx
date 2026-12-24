@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { CheckCircle2, Gauge, RotateCcw, XCircle } from "lucide-react";
 import { runQueueComparisonSimulation } from "@/lib/queue-lab";
 
 export function QueueTelemetryLab() {
@@ -28,21 +28,24 @@ export function QueueTelemetryLab() {
     1,
     ...sim.timeline.map((s) => Math.max(s.unboundedDepth, s.boundedDepth)),
   );
-  const width = 560;
-  const height = 140;
+  const width = 960;
+  const height = 152;
+
+  const toY = (val: number) => height - 12 - (val / maxDepth) * (height - 24);
 
   const toPolyline = (points: number[]) =>
     points
       .map((val, idx) => {
         const x =
           points.length <= 1 ? 0 : (idx / (points.length - 1)) * (width - 16) + 8;
-        const y = height - 10 - (val / maxDepth) * (height - 24);
+        const y = toY(val);
         return `${x.toFixed(1)},${y.toFixed(1)}`;
       })
       .join(" ");
 
   const unboundedPoly = toPolyline(sim.timeline.map((s) => s.unboundedDepth));
   const boundedPoly = toPolyline(sim.timeline.map((s) => s.boundedDepth));
+  const capLineY = toY(Math.min(boundedMaxSize, maxDepth)).toFixed(1);
 
   const tailReductionPct =
     sim.unbounded.p99LatencyMs > 0
@@ -55,33 +58,43 @@ export function QueueTelemetryLab() {
 
   return (
     <section
-      className="sheet-panel col-12"
-      aria-label="Unbounded FIFO vs Bounded Drop-Oldest Queue Telemetry Lab"
+      className="sheet-panel"
+      aria-labelledby="queue-lab-heading"
       data-testid="queue-telemetry-lab"
     >
       <div className="sheet-header">
-        <div>
-          <h2 className="sheet-heading">
-            Audio Frame Queue Lab: Unbounded FIFO vs Bounded maxsize={boundedMaxSize} Drop-Oldest
+        <div className="sheet-header-copy">
+          <h2 id="queue-lab-heading" className="sheet-heading">
+            <Gauge size={16} strokeWidth={2} aria-hidden="true" />
+            <span>
+              Audio Frame Queue Lab: Unbounded FIFO vs Bounded maxsize={boundedMaxSize}{" "}
+              Drop-Oldest
+            </span>
           </h2>
-          <div className="sheet-subtitle">
+          <p className="sheet-subtitle">
             Demonstrates tail-latency collapse when burst speech + consumer stall overflow a
             jitter/STT pipeline
-          </div>
+          </p>
         </div>
-        <span className="badge badge-ok" data-testid="queue-tail-reduction">
-          p99 tail latency reduced by {tailReductionPct}%
-        </span>
+
+        <div className="telemetry-inline">
+          <span className="badge badge--pass" data-testid="queue-tail-reduction">
+            <CheckCircle2 size={12} strokeWidth={2} aria-hidden="true" />
+            <span>p99 tail latency reduced by {tailReductionPct}%</span>
+          </span>
+        </div>
       </div>
 
-      <div className="sheet-body">
-        <div className="toolbar-row">
+      <div className="sheet-body sheet-body--flush">
+        <div className="control-strip control-strip--params">
           <label className="slider-group">
-            <span>
-              Burst Arrival Multiplier: <strong className="mono">{burstMultiplier}x</strong>
+            <span className="slider-label">
+              <span>Burst Arrival Multiplier</span>
+              <span className="slider-value">{burstMultiplier}x</span>
             </span>
             <input
               type="range"
+              className="field-range"
               min={2}
               max={6}
               step={1}
@@ -92,11 +105,13 @@ export function QueueTelemetryLab() {
           </label>
 
           <label className="slider-group">
-            <span>
-              Consumer Stall Window: <strong className="mono">{stallDurationMs} ms</strong>
+            <span className="slider-label">
+              <span>Consumer Stall Window</span>
+              <span className="slider-value">{stallDurationMs} ms</span>
             </span>
             <input
               type="range"
+              className="field-range"
               min={400}
               max={2400}
               step={200}
@@ -107,11 +122,13 @@ export function QueueTelemetryLab() {
           </label>
 
           <label className="slider-group">
-            <span>
-              Bounded Ring Capacity: <strong className="mono">maxsize={boundedMaxSize}</strong>
+            <span className="slider-label">
+              <span>Bounded Ring Capacity</span>
+              <span className="slider-value">maxsize={boundedMaxSize}</span>
             </span>
             <input
               type="range"
+              className="field-range"
               min={20}
               max={160}
               step={20}
@@ -130,100 +147,185 @@ export function QueueTelemetryLab() {
               setBoundedMaxSize(80);
             }}
           >
-            <RotateCcw size={14} aria-hidden="true" />
-            Reset Defaults (maxsize=80)
+            <RotateCcw size={14} strokeWidth={2} aria-hidden="true" />
+            <span>Reset Defaults (maxsize=80)</span>
           </button>
         </div>
 
-        <div className="queue-compare-grid">
-          <div className="queue-card queue-card--unbounded" data-testid="unbounded-queue-card">
-            <h3 className="queue-card-title">Unbounded FIFO (Backlog Sawtooth)</h3>
-            <table className="kv-table">
-              <tbody>
-                <tr>
-                  <th>p50 Frame Age</th>
-                  <td data-testid="unbounded-p50">{sim.unbounded.p50LatencyMs} ms</td>
-                </tr>
-                <tr>
-                  <th>p95 Frame Age</th>
-                  <td data-testid="unbounded-p95">{sim.unbounded.p95LatencyMs} ms</td>
-                </tr>
-                <tr>
-                  <th>p99 Tail Latency</th>
-                  <td data-testid="unbounded-p99">{sim.unbounded.p99LatencyMs} ms</td>
-                </tr>
-                <tr>
-                  <th>Peak Queue Depth</th>
-                  <td>{sim.unbounded.peakDepth} frames</td>
-                </tr>
-                <tr>
-                  <th>Dropped Frames</th>
-                  <td>{sim.unbounded.droppedFrames}</td>
-                </tr>
-              </tbody>
-            </table>
+        <div className="queue-compare-split">
+          <div className="queue-col" data-testid="unbounded-queue-card">
+            <div className="queue-col-header">
+              <h3 className="queue-col-title">Unbounded FIFO (Backlog Sawtooth)</h3>
+              <span className="badge badge--fail">
+                <XCircle size={12} strokeWidth={2} aria-hidden="true" />
+                <span>UNBOUNDED</span>
+              </span>
+            </div>
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Queue Metric</th>
+                    <th scope="col">Measured Value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className="cell-metric-name">p50 Frame Age</td>
+                    <td className="cell-mono cell-mono--strong" data-testid="unbounded-p50">
+                      {sim.unbounded.p50LatencyMs} ms
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="cell-metric-name">p95 Frame Age</td>
+                    <td className="cell-mono cell-mono--strong" data-testid="unbounded-p95">
+                      {sim.unbounded.p95LatencyMs} ms
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="cell-metric-name">p99 Tail Latency</td>
+                    <td className="cell-mono cell-mono--strong" data-testid="unbounded-p99">
+                      {sim.unbounded.p99LatencyMs} ms
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="cell-metric-name">Peak Queue Depth</td>
+                    <td className="cell-mono">{sim.unbounded.peakDepth} frames</td>
+                  </tr>
+                  <tr>
+                    <td className="cell-metric-name">Dropped Frames</td>
+                    <td className="cell-mono">{sim.unbounded.droppedFrames}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
 
-          <div className="queue-card queue-card--bounded" data-testid="bounded-queue-card">
-            <h3 className="queue-card-title">
-              Bounded maxsize={boundedMaxSize} Drop-Oldest (Head-Evicting Ring)
-            </h3>
-            <table className="kv-table">
-              <tbody>
-                <tr>
-                  <th>p50 Frame Age</th>
-                  <td data-testid="bounded-p50">{sim.bounded.p50LatencyMs} ms</td>
-                </tr>
-                <tr>
-                  <th>p95 Frame Age</th>
-                  <td data-testid="bounded-p95">{sim.bounded.p95LatencyMs} ms</td>
-                </tr>
-                <tr>
-                  <th>p99 Tail Latency</th>
-                  <td data-testid="bounded-p99">{sim.bounded.p99LatencyMs} ms</td>
-                </tr>
-                <tr>
-                  <th>Peak Queue Depth</th>
-                  <td data-testid="bounded-peak-depth">{sim.bounded.peakDepth} frames</td>
-                </tr>
-                <tr>
-                  <th>Dropped Oldest Frames</th>
-                  <td data-testid="bounded-dropped">{sim.bounded.droppedFrames}</td>
-                </tr>
-              </tbody>
-            </table>
+          <div className="queue-col" data-testid="bounded-queue-card">
+            <div className="queue-col-header">
+              <h3 className="queue-col-title">
+                Bounded maxsize={boundedMaxSize} Drop-Oldest (Head-Evicting Ring)
+              </h3>
+              <span className="badge badge--pass">
+                <CheckCircle2 size={12} strokeWidth={2} aria-hidden="true" />
+                <span>BOUNDED</span>
+              </span>
+            </div>
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Queue Metric</th>
+                    <th scope="col">Measured Value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className="cell-metric-name">p50 Frame Age</td>
+                    <td className="cell-mono cell-mono--strong" data-testid="bounded-p50">
+                      {sim.bounded.p50LatencyMs} ms
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="cell-metric-name">p95 Frame Age</td>
+                    <td className="cell-mono cell-mono--strong" data-testid="bounded-p95">
+                      {sim.bounded.p95LatencyMs} ms
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="cell-metric-name">p99 Tail Latency</td>
+                    <td className="cell-mono cell-mono--strong" data-testid="bounded-p99">
+                      {sim.bounded.p99LatencyMs} ms
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="cell-metric-name">Peak Queue Depth</td>
+                    <td className="cell-mono" data-testid="bounded-peak-depth">
+                      {sim.bounded.peakDepth} frames
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="cell-metric-name">Dropped Oldest Frames</td>
+                    <td className="cell-mono" data-testid="bounded-dropped">
+                      {sim.bounded.droppedFrames}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
 
-        <div className="chart-box">
-          <div className="sheet-subtitle" style={{ marginBottom: 6 }}>
-            Queue Depth Trajectory (0s - 6s, 20ms audio frames):{" "}
-            <span style={{ color: "#b91c1c", fontWeight: 700 }}>Red = Unbounded FIFO</span> ·{" "}
-            <span style={{ color: "#15803d", fontWeight: 700 }}>
-              Green = Bounded maxsize={boundedMaxSize} Drop-Oldest
+        <div className="chart-section">
+          <div className="chart-legend-row">
+            <span className="tabular-nums">
+              Queue Depth Trajectory (0s to 6s, 20ms audio frames · peak {maxDepth} frames)
             </span>
+            <div className="chart-legend-items">
+              <span className="chart-legend-item chart-legend-item--unbounded">
+                <span
+                  className="chart-legend-swatch chart-legend-swatch--unbounded"
+                  aria-hidden="true"
+                />
+                <span>Unbounded FIFO</span>
+              </span>
+              <span className="chart-legend-item chart-legend-item--bounded">
+                <span
+                  className="chart-legend-swatch chart-legend-swatch--bounded"
+                  aria-hidden="true"
+                />
+                <span>Bounded maxsize={boundedMaxSize} Drop-Oldest</span>
+              </span>
+            </div>
           </div>
-          <svg
-            viewBox={`0 0 ${width} ${height}`}
-            width="100%"
-            height="140"
-            role="img"
-            aria-label="Queue depth comparison chart between Unbounded FIFO and Bounded Drop-Oldest"
-          >
-            <rect x="0" y="0" width={width} height={height} fill="#f8fafc" rx="4" />
-            <polyline
-              fill="none"
-              stroke="#dc2626"
-              strokeWidth="2.4"
-              points={unboundedPoly}
-            />
-            <polyline
-              fill="none"
-              stroke="#16a34a"
-              strokeWidth="2.6"
-              points={boundedPoly}
-            />
-          </svg>
+
+          <div className="chart-frame">
+            <svg
+              className="chart-svg"
+              viewBox={`0 0 ${width} ${height}`}
+              preserveAspectRatio="none"
+              role="img"
+              aria-label="Queue depth comparison chart between Unbounded FIFO and Bounded Drop-Oldest"
+            >
+              <rect x="0" y="0" width={width} height={height} className="chart-bg" />
+              <line
+                x1="0"
+                y1={height * 0.25}
+                x2={width}
+                y2={height * 0.25}
+                className="chart-grid-line"
+              />
+              <line
+                x1="0"
+                y1={height * 0.5}
+                x2={width}
+                y2={height * 0.5}
+                className="chart-grid-line"
+              />
+              <line
+                x1="0"
+                y1={height * 0.75}
+                x2={width}
+                y2={height * 0.75}
+                className="chart-grid-line"
+              />
+              <line
+                x1="0"
+                y1={capLineY}
+                x2={width}
+                y2={capLineY}
+                className="chart-cap-line"
+              />
+              <polyline
+                className="chart-line chart-line--unbounded"
+                points={unboundedPoly}
+              />
+              <polyline
+                className="chart-line chart-line--bounded"
+                points={boundedPoly}
+              />
+            </svg>
+          </div>
         </div>
       </div>
     </section>

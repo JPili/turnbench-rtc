@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { GoAwaySimulator } from "@/components/GoAwaySimulator";
 import { LoopbackLab } from "@/components/LoopbackLab";
 import { QueueTelemetryLab } from "@/components/QueueTelemetryLab";
+import { SuiteNavStrip } from "@/components/SuiteNavStrip";
 import { TopBar } from "@/components/TopBar";
 import { VoiceBenchmarkCard } from "@/components/VoiceBenchmarkCard";
 import { SIGNED_U2A_CRJ_ARTIFACT, loadSignedVoiceBenchmark } from "@/lib/benchmarks";
@@ -180,7 +181,7 @@ export default function TurnBenchPage() {
   }, [stopSession, transportPreference, useMicrophone]);
 
   return (
-    <>
+    <div>
       <TopBar
         runtimeMode={runtimeMode}
         rtcMode={rtcMode}
@@ -193,38 +194,38 @@ export default function TurnBenchPage() {
         onTransportPreferenceChange={setTransportPreference}
       />
 
-      <main id="main-workbench" className="main-shell">
-        <div className="panel-grid">
-          <LoopbackLab
-            telemetry={telemetry}
-            sessionActive={sessionActive}
-            connecting={connecting}
-            remainingSeconds={remainingSeconds}
-            useMicrophone={useMicrophone}
-            onToggleMicrophone={() => setUseMicrophone((prev) => !prev)}
-            onStartSession={() => void startSession()}
-            onTriggerBargeIn={() => engineRef.current?.triggerBargeIn()}
-            onStopSession={() => void stopSession("Disconnected by operator")}
-            fallbackReason={fallbackReason}
-          />
+      <SuiteNavStrip />
 
-          <GoAwaySimulator />
+      <main id="main-workbench" className="workspace">
+        <LoopbackLab
+          telemetry={telemetry}
+          sessionActive={sessionActive}
+          connecting={connecting}
+          remainingSeconds={remainingSeconds}
+          useMicrophone={useMicrophone}
+          onToggleMicrophone={() => setUseMicrophone((prev) => !prev)}
+          onStartSession={() => void startSession()}
+          onTriggerBargeIn={() => engineRef.current?.triggerBargeIn()}
+          onStopSession={() => void stopSession("Disconnected by operator")}
+          fallbackReason={fallbackReason}
+        />
 
-          <QueueTelemetryLab />
+        <GoAwaySimulator />
 
-          <VoiceBenchmarkCard artifact={benchmarkArtifact} />
-        </div>
+        <QueueTelemetryLab />
 
-        <footer className="footer-note">
-          <span>
-            Apache-2.0 · Zero-cost local pc1 &lt;-&gt; pc2 WebRTC fallback when LiveKit caps
-            (3/hr IP · 25/UTC-day · 45s TTL) or FALLBACK_KV engage.
-          </span>
-          <span className="mono">
-            CSP: worker-src &apos;self&apos; blob: · Permissions: microphone=(self)
-          </span>
-        </footer>
+        <VoiceBenchmarkCard artifact={benchmarkArtifact} />
       </main>
-    </>
+
+      <footer className="console-footer">
+        <span>
+          TurnBench RTC · Apache-2.0 · Zero-cost local pc1 &lt;-&gt; pc2 WebRTC fallback when
+          LiveKit caps (3/hr IP · 25/UTC-day · 45s TTL) or FALLBACK_KV engage.
+        </span>
+        <span className="mono">
+          CSP: worker-src &apos;self&apos; blob: · Permissions: microphone=(self)
+        </span>
+      </footer>
+    </div>
   );
 }

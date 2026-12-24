@@ -9,7 +9,7 @@ import "@fontsource/jetbrains-mono/600.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "TurnBench RTC — Voice Transport & Barge-In Telemetry Bench",
+  title: "TurnBench RTC | Voice Transport & Barge-In Telemetry Bench",
   description:
     "LiveKit SFU token gate with automatic browser-local pc1 <-> pc2 WebRTC loopback, AudioWorklet barge-in latency probe, bounded drop-oldest queue lab, and go_away room rotation simulator.",
   icons: {
