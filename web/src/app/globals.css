@@ -376,6 +376,8 @@ body {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .metric-label {
@@ -391,6 +393,8 @@ body {
   font-size: 16px;
   font-weight: 700;
   color: var(--color-ink-primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .metric-sub {

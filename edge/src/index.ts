@@ -508,6 +508,27 @@ async function handleSnapshot(
   );
 }
 
+async function isStructuredAppErrorJson(resp: Response): Promise<boolean> {
+  const ct = (resp.headers.get("Content-Type") ?? "").toLowerCase();
+  if (!ct.includes("application/json")) {
+    await resp.body?.cancel().catch(() => {});
+    return false;
+  }
+  const bodyText = await resp.text();
+  try {
+    const parsed = JSON.parse(bodyText) as Record<string, unknown> | null;
+    return (
+      parsed !== null &&
+      typeof parsed === "object" &&
+      !Array.isArray(parsed) &&
+      (("error" in parsed && Boolean(parsed.error)) ||
+        ("error_code" in parsed && Boolean(parsed.error_code)))
+    );
+  } catch {
+    return false;
+  }
+}
+
 async function probeLiveKitIfConfigured(env: EdgeEnv): Promise<{
   ok: boolean;
   failFastStatus?: number;
@@ -521,10 +542,15 @@ async function probeLiveKitIfConfigured(env: EdgeEnv): Promise<{
       method: "GET",
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     });
-    await resp.body?.cancel().catch(() => {});
-    if (resp.status === 402 || resp.status === 403 || resp.status === 404) {
+    if (resp.status === 402 || resp.status === 404) {
+      await resp.body?.cancel().catch(() => {});
       return { ok: false, failFastStatus: resp.status };
     }
+    if (resp.status === 403) {
+      const isAppError = await isStructuredAppErrorJson(resp);
+      return isAppError ? { ok: false } : { ok: false, failFastStatus: 403 };
+    }
+    await resp.body?.cancel().catch(() => {});
     return { ok: resp.ok };
   } catch {
     return { ok: false };
@@ -685,6 +711,24 @@ async function handleRtcToken(request: Request, env: EdgeEnv): Promise<Response>
   );
 }
 
+const TURNBENCH_ROUTE_METHODS: Readonly<Record<string, readonly string[]>> = {
+  "/healthz": ["GET", "HEAD"],
+  "/api/snapshot": ["GET", "HEAD"],
+  "/api/rtc/token": ["POST"],
+};
+
+async function stripBodyIfHead(method: string, response: Response): Promise<Response> {
+  if (method !== "HEAD" || response.body === null) {
+    return response;
+  }
+  await response.body.cancel().catch(() => {});
+  return new Response(null, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+}
+
 export default {
   async fetch(
     request: Request,
@@ -693,30 +737,47 @@ export default {
   ): Promise<Response> {
     const url = new URL(request.url);
 
-    if (request.method === "GET" && url.pathname === "/healthz") {
-      return apiJson(
-        {
-          status: "ok",
-          service: "turnbench-rtc-edge",
-          session_ttl_seconds: HARD_SESSION_TTL_SECONDS,
-        },
-        200,
-      );
-    }
+    if (url.pathname === "/healthz" || url.pathname.startsWith("/api/")) {
+      const allowedMethods = TURNBENCH_ROUTE_METHODS[url.pathname];
+      if (!allowedMethods) {
+        return stripBodyIfHead(request.method, apiJson({ error: "not_found" }, 404));
+      }
+      if (!allowedMethods.includes(request.method)) {
+        return stripBodyIfHead(
+          request.method,
+          apiJson({ error: "method_not_allowed" }, 405, {
+            Allow: allowedMethods.join(", "),
+          }),
+        );
+      }
 
-    if (request.method === "GET" && url.pathname === "/api/snapshot") {
-      return handleSnapshot(request, env, ctx);
-    }
+      const isGetOrHead = request.method === "GET" || request.method === "HEAD";
 
-    if (request.method === "POST" && url.pathname === "/api/rtc/token") {
-      return handleRtcToken(request, env);
-    }
+      if (isGetOrHead && url.pathname === "/healthz") {
+        return stripBodyIfHead(
+          request.method,
+          apiJson(
+            {
+              status: "ok",
+              service: "turnbench-rtc-edge",
+              session_ttl_seconds: HARD_SESSION_TTL_SECONDS,
+            },
+            200,
+            { "X-Demo-Runtime": "live-origin" },
+          ),
+        );
+      }
 
-    if (url.pathname.startsWith("/api/")) {
-      return apiJson({ error: "not_found" }, 404);
+      if (isGetOrHead && url.pathname === "/api/snapshot") {
+        return stripBodyIfHead(request.method, await handleSnapshot(request, env, ctx));
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/rtc/token") {
+        return handleRtcToken(request, env);
+      }
     }
 
     const assetResp = await env.ASSETS.fetch(request);
-    return applySecurityHeaders(assetResp, false);
+    return stripBodyIfHead(request.method, applySecurityHeaders(assetResp, false));
   },
 };

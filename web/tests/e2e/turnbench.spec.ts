@@ -155,7 +155,23 @@ test.describe("TurnBench RTC Static Export E2E", () => {
     });
 
     try {
+      await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(server.baseUrl, { waitUntil: "networkidle" });
+
+      const suiteNav = page.getByTestId("suite-nav-strip");
+      await expect(suiteNav.getByRole("link", { name: "ActGuard Console" })).toHaveAttribute(
+        "href",
+        "https://actguard-console.basespan.workers.dev",
+      );
+      await expect(suiteNav.getByRole("link", { name: "VeriLedger Explorer" })).toHaveAttribute(
+        "href",
+        "https://veriledger-edge.basespan.workers.dev",
+      );
+      await expect(suiteNav.getByRole("link", { name: "Chaos & Trace Bench" })).toHaveAttribute(
+        "href",
+        "https://actguard-infra-chaos-edge.basespan.workers.dev",
+      );
+      await expect(suiteNav.getByText("TurnBench RTC")).toHaveAttribute("aria-current", "page");
 
       // 1. Runtime pill driven by X-Demo-Runtime, 45s TTL quota chips & signed U2a-CRJ artifact
       await expect(page.getByTestId("runtime-pill")).toContainText("EDGE FALLBACK");
@@ -234,8 +250,54 @@ test.describe("TurnBench RTC Static Export E2E", () => {
         () => (window as unknown as { __cspViolations?: string[] }).__cspViolations ?? [],
       );
       cspViolations.push(...recordedCsp);
+      const desktopOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
 
+      expect(desktopOverflow).toBe(false);
       expect(cspViolations).toEqual([]);
+      expect(pageErrors).toEqual([]);
+      expect(consoleErrors).toEqual([]);
+    } finally {
+      await server.close();
+    }
+  });
+
+  test("mobile 390x844 layout renders with zero horizontal overflow, all 4 suite links, and zero CSP/console errors", async ({
+    page,
+  }) => {
+    const server = await startStaticEdgeMockServer();
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+    await page.addInitScript(() => {
+      window.addEventListener("securitypolicyviolation", (ev) => {
+        (window as unknown as { __cspViolations?: string[] }).__cspViolations ??= [];
+        (window as unknown as { __cspViolations: string[] }).__cspViolations.push(
+          `${ev.violatedDirective}:${ev.blockedURI}`,
+        );
+      });
+    });
+
+    try {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(server.baseUrl, { waitUntil: "networkidle" });
+
+      await expect(page.getByTestId("runtime-pill")).toContainText("EDGE FALLBACK");
+      await expect(page.getByTestId("u2a-crj-benchmark-card")).toBeVisible();
+      await expect(page.getByTestId("suite-nav-strip")).toBeVisible();
+
+      const mobileOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      const recordedCsp = await page.evaluate(
+        () => (window as unknown as { __cspViolations?: string[] }).__cspViolations ?? [],
+      );
+      expect(mobileOverflow).toBe(false);
+      expect(recordedCsp).toEqual([]);
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {

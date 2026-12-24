@@ -337,5 +337,88 @@ describe("TurnBench RTC Edge Gateway & GlobalGateDO", () => {
       body: JSON.stringify({ ip: "203.0.113.200" }),
     });
     expect(blocked.status).toBe(429);
+  }, 15_000);
+
+  it("R1: enforces allowlist (404 unknown, 405 wrong method, HEAD empty body), app 403 non-poisoning, and 10x 404-flood anti-poisoning", async () => {
+    const typedEnv = getTypedEnv();
+    typedEnv.LIVEKIT_API_KEY = TEST_ISSUER_ID;
+    typedEnv.LIVEKIT_API_SECRET = TEST_HMAC_FIXTURE;
+    typedEnv.LIVEKIT_URL = "wss://demo.livekit.cloud";
+    typedEnv.LIVEKIT_HEALTHCHECK_URL = "https://mock-livekit.invalid/healthz";
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    // 1. 10x 404-flood on unknown /api/* routes -> 404 JSON, 0 upstream calls, 0 DO billing poisoning
+    for (let i = 1; i <= 10; i++) {
+      const path = i % 2 === 0 ? "/api/unknown/route" : `/api/v1/nonexistent-probe-${i}`;
+      const r = await SELF.fetch(`https://turnbench-rtc.basespan.workers.dev${path}`, {
+        headers: { "CF-Connecting-IP": "198.51.100.220" },
+      });
+      expect(r.status).toBe(404);
+      expect(r.headers.get("Content-Type")).toBe("application/json; charset=utf-8");
+      expect(r.headers.get("Cache-Control")).toBe("no-store");
+      expect(r.headers.get("Content-Security-Policy")).toBe("default-src 'none'");
+      expect(r.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const stub = typedEnv.GLOBAL_GATE.get(typedEnv.GLOBAL_GATE.idFromName("global"));
+    const st = (await (await stub.fetch("https://gate/status")).json()) as {
+      billing_paused: boolean;
+    };
+    expect(st.billing_paused).toBe(false);
+
+    // 2. Subsequent GET /api/snapshot & GET /healthz remain live-origin
+    const snap = await SELF.fetch("https://turnbench-rtc.basespan.workers.dev/api/snapshot");
+    expect(snap.status).toBe(200);
+    expect(snap.headers.get("X-Demo-Runtime")).toBe("live-origin");
+
+    const hz = await SELF.fetch("https://turnbench-rtc.basespan.workers.dev/healthz");
+    expect(hz.status).toBe(200);
+    expect(hz.headers.get("X-Demo-Runtime")).toBe("live-origin");
+
+    // 3. 405 Method Not Allowed with Allow header on known routes with wrong HTTP method
+    for (const [method, path, expectedAllow] of [
+      ["POST", "/healthz", "GET, HEAD"],
+      ["POST", "/api/snapshot", "GET, HEAD"],
+      ["GET", "/api/rtc/token", "POST"],
+    ] as const) {
+      const r = await SELF.fetch(`https://turnbench-rtc.basespan.workers.dev${path}`, { method });
+      expect(r.status).toBe(405);
+      expect(r.headers.get("Allow")).toBe(expectedAllow);
+      expect(r.headers.get("Content-Type")).toBe("application/json; charset=utf-8");
+      expect(r.headers.get("Cache-Control")).toBe("no-store");
+    }
+
+    // 4. HEAD returns 200 with empty body on /healthz and /api/snapshot
+    for (const path of ["/healthz", "/api/snapshot"]) {
+      const r = await SELF.fetch(`https://turnbench-rtc.basespan.workers.dev${path}`, {
+        method: "HEAD",
+      });
+      expect(r.status).toBe(200);
+      expect(await r.text()).toBe("");
+    }
+
+    // 5. Structured app 403 JSON on LiveKit health probe does NOT poison billing_state
+    fetchSpy.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "quota_exceeded" }), {
+        status: 403,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const app403Token = await SELF.fetch("https://turnbench-rtc.basespan.workers.dev/api/rtc/token", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "CF-Connecting-IP": "198.51.100.221",
+      },
+      body: JSON.stringify({ room: "app403-room", identity: "peer-1" }),
+    });
+    expect(app403Token.status).toBe(200);
+    expect(app403Token.headers.get("X-Demo-Runtime")).toBe("live-origin");
+    const stAfterApp403 = (await (await stub.fetch("https://gate/status")).json()) as {
+      billing_paused: boolean;
+    };
+    expect(stAfterApp403.billing_paused).toBe(false);
   });
 });
